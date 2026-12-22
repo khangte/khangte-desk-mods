@@ -42,32 +42,10 @@ async function isOff($: EngineInterface) {
   return ((await read($, settings)) as Settings | null)?.enabled?.spinner === false
 }
 
+let startedAt = 0
+let lastBase = -1
+
 export const register: Register = on => {
-  let startedAt = 0
-  let lastBase = -1
-
-  on('turn.start', async ($, e, next) => {
-    const result = await next(e)
-    if (e.agentId !== undefined) return result // main loop only
-
-    timer?.cancel()
-    timer = undefined
-    if (await isOff($)) return result
-    startedAt = await $.clock.now()
-    // A new base never equals the last turn's, so the first phrase differs from the last one shown.
-    lastBase = (lastBase + 1 + (startedAt % (PHRASES.length - 1)) + PHRASES.length) % PHRASES.length
-    const base = lastBase
-    await update($, turn, () => ({ sec: 0, tools: 0, base }))
-
-    timer = $.clock.every(1000, async () => {
-      const sec = Math.floor(((await $.clock.now()) - startedAt) / 1000)
-      await update($, turn, t => ({ ...t, sec }))
-    })
-    return result
-  })
-
-
-
   on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
     if (await isOff($)) return next(e)
     const t = await read($, turn)
@@ -75,6 +53,27 @@ export const register: Register = on => {
     const tomato = pomoSuffix(await read($, pomo), await $.clock.now())
     return next({ ...e, props: { ...e.props, word: line(t) + tomato, message: null, suffix: '' } })
   })
+}
+
+/** Starts the turn's clock and picks its phrase. Run from the band's hook of the same event: a plugin gets one hook per event */
+export async function spinnerTurnStart($: EngineInterface, e: any, next: (e: any) => any) {
+  const result = await next(e)
+  if (e.agentId !== undefined) return result // main loop only
+
+  timer?.cancel()
+  timer = undefined
+  if (await isOff($)) return result
+  startedAt = await $.clock.now()
+  // A new base never equals the last turn's, so the first phrase differs from the last one shown.
+  lastBase = (lastBase + 1 + (startedAt % (PHRASES.length - 1)) + PHRASES.length) % PHRASES.length
+  const base = lastBase
+  await update($, turn, () => ({ sec: 0, tools: 0, base }))
+
+  timer = $.clock.every(1000, async () => {
+    const sec = Math.floor(((await $.clock.now()) - startedAt) / 1000)
+    await update($, turn, t => ({ ...t, sec }))
+  })
+  return result
 }
 
 /** Counts the turn's tool calls. Run from the band's hook of the same event: a plugin gets one hook per event */

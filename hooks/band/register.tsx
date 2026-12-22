@@ -1,18 +1,19 @@
 import { field, iconless, showPane } from '../panes'
+import { inTurn } from '../store'
 import { PANE as TASKS_PANE, TITLE as TASKS_TITLE } from '../tasks/register'
-// a plugin gets one hook per event: the other parts' session.start, tool.call and turn.complete run from here
-import { spinnerToolCall, spinnerTurnComplete } from '../spinner/register'
+// a plugin gets one hook per event: the other parts' session.start, tool.call, turn.start and turn.complete run from here
+import { spinnerToolCall, spinnerTurnComplete, spinnerTurnStart } from '../spinner/register'
 import { tasksSessionStart } from '../tasks/register'
 import { clock as pomoClock, freshPomo, remaining } from '../tasks/pomodoro'
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren, SessionUsage } from 'claude-code'
 
-import type { Hours, Settings, Sys, Task, Usage } from '../../types'
+import type { Hours, Plan, Settings, Sys, Task, Usage } from '../../types'
 import { dayOf, listFor, thinBar, todayProgress } from '../tasks/tasks'
 
 import { BANDS, DEFAULT_SETTINGS, FEATURES, normalize, shift, toggle, visible } from './layout'
 import { DEFAULT_HOURS, leaveView, parseHours } from './leave'
-import { C, EFFORTS, MODELS, planAfter, planView, ringSvg, ringText, usePalette } from './control'
+import { C, EFFORTS, MODELS, planAfter, planSettled, planView, ringSvg, ringText, usePalette } from './control'
 import { maskText } from './shield'
 
 const usage = atom({ plugin: 'khangte-desk-mods', key: 'usage' } as const, null)
@@ -87,6 +88,16 @@ export const toUsage = (u: SessionUsage): Usage => {
   }
 }
 
+/** The reading as of `now`: a window that has reset since it was taken shows –, not its old %. */
+export const usageAt = (u: Usage | null | undefined, now: number): Usage => {
+  const isPast = (iso: string | undefined) => iso !== undefined && Date.parse(iso) <= now
+  return {
+    ...u,
+    ...(isPast(u?.sessionReset) && { session: undefined, sessionReset: undefined }),
+    ...(isPast(u?.weekReset) && { week: undefined, weekReset: undefined }),
+  }
+}
+
 const barSvg = (width: number, pct: number | undefined, color: string) => {
   const fill = pct === undefined ? 0 : Math.round((width * Math.min(100, Math.max(0, pct))) / 100)
   return (
@@ -114,17 +125,21 @@ async function quickNow($: EngineInterface) {
 
 // Read from the store, not this window's copy: every open window shares it (see saveSettings).
 async function saveQuick($: EngineInterface, fn: (list: string[]) => string[]) {
-  const stored = await $.store.get('quick')
-  const out = cleanQuick(fn(Array.isArray(stored) ? cleanQuick(stored) : await quickNow($))) // never stored yet: this window's list
-  await $.store.set('quick', out) // kept by the host across conversations
-  await update($, quick, () => out)
+  return inTurn(async () => {
+    const stored = await $.store.get('quick')
+    const out = cleanQuick(fn(Array.isArray(stored) ? cleanQuick(stored) : await quickNow($))) // never stored yet: this window's list
+    await $.store.set('quick', out) // kept by the host across conversations
+    await update($, quick, () => out)
+  })
 }
 
 /** Changes the settings as the store holds them, so a window open since morning cannot undo another's change. */
 async function saveSettings($: EngineInterface, fn: (s: Settings) => Settings) {
-  const out = normalize(fn(normalize(await $.store.get(STORE_KEY))))
-  await $.store.set(STORE_KEY, out) // kept across conversations by the host
-  await update($, settings, () => out)
+  return inTurn(async () => {
+    const out = normalize(fn(normalize(await $.store.get(STORE_KEY))))
+    await $.store.set(STORE_KEY, out) // kept across conversations by the host
+    await update($, settings, () => out)
+  })
 }
 
 // What is being typed. A field's value is redrawn from these, never from a write made a keystroke ago:
@@ -160,10 +175,15 @@ async function fillMemo($: EngineInterface) {
   await update($, memoReady, () => false)
 }
 
-/** /workhours and ⚙ 모즈 설정's field both come here. */
-async function saveHours($: EngineInterface, h: Hours) {
-  await $.store.set('workhours', `${h.start} ${h.end}`) // kept across sessions by the host
-  await update($, hours, () => h)
+/** /workhours and ⚙ 모즈 설정's fields both come here. `fn` gets the stored hours (see saveSettings); undefined from it changes nothing. */
+async function changeHours($: EngineInterface, fn: (cur: Hours) => Hours | undefined) {
+  return inTurn(async () => {
+    const h = fn(parseHours(String((await $.store.get('workhours')) ?? '')) ?? (await read($, hours)) ?? DEFAULT_HOURS)
+    if (!h) return undefined
+    await $.store.set('workhours', `${h.start} ${h.end}`) // kept across sessions by the host
+    await update($, hours, () => h)
+    return h
+  })
 }
 
 /** Asks the session only for what a switched-on part shows: 사용량 (the band row or 🎛's rings) and 🎛's model buttons. */
@@ -305,9 +325,6 @@ async function pollSys($: EngineInterface) {
   }
 }
 
-/** No main turn running: the next request is a new one. */
-let isIdle = true
-
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await tasksSessionStart($, e, next)
@@ -345,22 +362,27 @@ export const register: Register = on => {
 
   // Claude's checklist, followed from the calls that keep it; the call itself goes on unchanged.
   on('tool.call', async ($, e, next) => {
+    const out = await spinnerToolCall($, e, next)
     // a subagent's own checklist is not the work at hand
-    const after = e.agentId === undefined ? planAfter(await read($, plan), e.tool, e as unknown as Record<string, unknown>) : undefined
-    if (after !== undefined) await update($, plan, () => after)
-    return spinnerToolCall($, e, next)
+    if (e.agentId !== undefined || out.deny !== undefined || out.isError) return out
+    const after = (p: Plan | null) => planAfter(p, e.tool, e as unknown as Record<string, unknown>, out.result)
+    // worked out again inside update: calls made side by side each build on the other's
+    if (after(await read($, plan)) !== undefined) await update($, plan, p => after(p) ?? p)
+    return out
   })
 
-  // A new request starts with no checklist: the bar hides until Claude makes one for it.
-  // Slash commands (a /todo typed mid-work) leave it alone.
-  on('prompt.submit', async ($, e, next) => {
-    // a message sent while Claude works joins that work: the bar stays
-    // a slash command (a /todo typed while idle) starts no turn, so it leaves both as they are
-    if (isIdle && !e.text.trimStart().startsWith('/')) {
+  // A new request starts with no checklist: the bar hides until Claude makes one for it, and the note waits for its end.
+  // A /todo starts no turn and a message sent while Claude works joins the running one: both leave them alone.
+  on('turn.start', async ($, e, next) => {
+    // no text: the same work going on
+    if (e.agentId === undefined && e.text !== '') {
       await update($, plan, () => null)
-      isIdle = false
+      await update($, memoReady, () => false)
     }
-    await update($, memoReady, () => false) // a new turn starts; the note waits for its end
+    return spinnerTurnStart($, e, next)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
     if (memoDraft !== null && typingIn === 'memo-input') await saveMemo($, memoDraft)
     typingIn = undefined
     return next(e)
@@ -396,8 +418,8 @@ export const register: Register = on => {
     const ic = (s: string) => (isTerminal ? iconless(s) : s) // icons on desktop only
     const line = isTerminal ? {} : { minHeight: 2 }
     const gap = isTerminal ? 0 : 1
-    const u = (await read($, usage)) ?? {}
     const now = await $.clock.now()
+    const u = usageAt(await read($, usage), now)
     const rings = [
       { key: 'context', label: '컨텍스트', pct: u.context, sub: '' },
       { key: 'session', label: '5시간 한도', pct: u.session, sub: `↻${left(u.sessionReset, now)}` },
@@ -582,11 +604,9 @@ export const register: Register = on => {
                     },
                     onSubmit: async v => {
                       delete hoursDraft[k]
-                      // one field at a time: the other keeps its saved time, read now and not from this drawing
-                      const cur: Hours = (await read($, hours)) ?? DEFAULT_HOURS
-                      const h = parseHours(k === 'start' ? `${v.trim()} ${cur.end}` : `${cur.start} ${v.trim()}`)
+                      // one field at a time: the other keeps its saved time
+                      const h = await changeHours($, cur => parseHours(k === 'start' ? `${v.trim()} ${cur.end}` : `${cur.start} ${v.trim()}`))
                       if (!h) return $.ui.toast('예: 09:00 (24시간제, 퇴근이 출근보다 늦게)')
-                      await saveHours($, h)
                       $.ui.toast(`출근 ${h.start} · 퇴근 ${h.end}`)
                     },
                   })}
@@ -649,9 +669,8 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'workhours' }, async ($, e) => {
-    const h = e.args.trim() === '' ? await read($, hours) : parseHours(e.args)
+    const h = await changeHours($, cur => (e.args.trim() === '' ? cur : parseHours(e.args)))
     if (!h) return { text: '사용법: /workhours 09:00 18:30 (출근 퇴근, 24시간제, 퇴근이 출근보다 늦게)' }
-    await saveHours($, h)
     return { text: `출근 ${h.start} · 퇴근 ${h.end}` }
   })
 
@@ -675,7 +694,7 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await spinnerTurnComplete($, e, next)
-    if (e.agentId === undefined) isIdle = true
+    if (e.agentId === undefined && e.reason === 'answer') await update($, plan, planSettled)
     // the main answer is in (not a subagent's): the note's turn
     if (e.agentId === undefined && (await memoText($)).trim() !== '') await update($, memoReady, () => true)
     await refresh($)
@@ -694,14 +713,14 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
     await usePalette($)
 
-    const u = (await read($, usage)) ?? {}
+    const now = await $.clock.now()
+    const u = usageAt(await read($, usage), now)
     const s = (await read($, sys)) ?? {}
-    const t = todayTodo(await read($, todoTasks), await $.clock.now())
+    const t = todayTodo(await read($, todoTasks), now)
     const wh: Hours = (await read($, hours)) ?? DEFAULT_HOURS
     const cfg = normalize(await read($, settings))
     await read($, tick) // redraw every second
     const step = (await read($, frame)) === 1 ? 1 : 0
-    const now = await $.clock.now()
     const isTerminal = e.surface === 'terminal'
     const { bar, showReset } = fit(e.props.bodyColumns, isTerminal ? 20 : 120 / PX_PER_CELL)
     const cells: Cell[] = [

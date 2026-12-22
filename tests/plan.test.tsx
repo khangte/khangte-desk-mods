@@ -14,18 +14,23 @@ const wire = (on: any) => {
   const mem = new Map<string, { value: unknown; version: number }>()
   on('clock.now', () => ({ value: new Date(2026, 10, 6, 10).getTime() }))
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
-  on('state.set', (_: unknown, e: { key: string; value: unknown }) => {
-    const version = (mem.get(e.key)?.version ?? 0) + 1
+  on('state.set', (_: unknown, e: { key: string; value: unknown; ifVersion?: number }) => {
+    const was = mem.get(e.key)?.version ?? 0
+    if (e.ifVersion !== undefined && e.ifVersion !== was) return { value: { isSet: false, version: was } } // as the engine: a stale write misses
+    const version = was + 1
     mem.set(e.key, { value: e.value, version })
     return { value: { isSet: true, version } }
   })
-  on('tool.call', () => ({ result: {} }))
+  on('tool.call', (_: unknown, e: any) => ({ result: e.tool === 'TaskCreate' ? { task: { id: e.subject, subject: e.subject } } : {} }))
   on('prompt.submit', (_: unknown, e: { text: string }) => ({ text: e.text }))
+  on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1 }, rateLimits: [] } }))
   on('store.get', () => ({ value: undefined }))
+  return mem
 }
+const END = { turnId: 't1', reason: 'answer', answer: '', durationMs: 1, isAborted: false } as const
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`work bar: hidden with no checklist, fills a step at a time, names the step, hides again on a new request (${surface})`, async ($, on) => {
@@ -40,7 +45,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
 
     expect((await look()).hasBand).toBe(false) // a short chat: no checklist, no bar
 
-    await $.prompt.submit({ text: '보고서 써 줘' }) // the request that starts the work
+    await $.turn.start({ text: '보고서 써 줘', turnId: 't1' }) // the request that starts the work
     await $.tool.call({ tool: UP, items: ITEMS, scope: 'first_task' })
     let v = await look()
     expect(v.hasBand).toBe(true)
@@ -61,9 +66,45 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect((await look()).hasBand).toBe(true)
     await $.prompt.submit({ text: '그 김에 이것도' }) // sent while Claude works: it joins the work, the bar stays
     expect((await look()).hasBand).toBe(true)
-    await $.turn.complete({ turnId: 't1', reason: 'completed', answer: '' } as never) // the answer is in
-    await $.prompt.submit({ text: '/mods-settings' }) // a slash command while idle starts no turn…
-    await $.prompt.submit({ text: '고마워' }) // …so this is still the new request: hidden until a new checklist
+    await $.turn.complete(END) // the answer is in
+    await $.turn.start({ text: '', turnId: 't2' }) // no typed prompt: the same work goes on
+    expect((await look()).hasBand).toBe(true)
+    await $.turn.start({ text: '/code-review', turnId: 't3' }) // a skill is a new request too: hidden until a new checklist
     expect((await look()).hasBand).toBe(false)
   })
 }
+
+const stepsOf = (mem: Map<string, { value: unknown }>) => (mem.get('plan')?.value as { items: { status: string }[] } | null)?.items.map(i => i.status)
+
+test('the answer ends: a last step left under way is done; waiting steps or an interrupt leave it', async ($, on) => {
+  const mem = wire(on)
+  await $.tool.call({ tool: UP, items: ITEMS.slice(0, 2) })
+  await $.turn.complete(END)
+  expect(stepsOf(mem)).toEqual(['in_progress', 'pending'])
+  await $.tool.call({ tool: UP, advance: true })
+  await $.turn.complete({ ...END, reason: 'aborted', isAborted: true })
+  expect(stepsOf(mem)).toEqual(['completed', 'in_progress'])
+  await $.turn.complete(END)
+  expect(stepsOf(mem)).toEqual(['completed', 'completed'])
+})
+
+test('the note stays lit over a /todo, and goes out when a turn starts', async ($, on) => {
+  const mem = wire(on)
+  mem.set('memo', { value: '다음 일', version: 1 })
+  await $.turn.complete(END)
+  await $.prompt.submit({ text: '/todo 견적서' })
+  expect(mem.get('memoReady')?.value).toBe(true)
+  await $.turn.start({ text: '고마워', turnId: 't2' })
+  expect(mem.get('memoReady')?.value).toBe(false)
+})
+
+test("the CLI's TaskCreate and TaskUpdate fill the bar, calls made side by side included", async ($, on) => {
+  const mem = wire(on)
+  await Promise.all(['1', '2', '3'].map(subject => $.tool.call({ tool: 'TaskCreate', subject, description: '' })))
+  expect(stepsOf(mem)).toEqual(['pending', 'pending', 'pending'])
+  await $.tool.call({ tool: 'TaskUpdate', taskId: '1', status: 'completed' })
+  await $.tool.call({ tool: 'TaskUpdate', taskId: '2', status: 'in_progress' })
+  await $.tool.call({ tool: 'TaskUpdate', taskId: '3', status: 'deleted' })
+  await $.tool.call({ tool: 'TaskUpdate', taskId: '9', status: 'completed' }) // not one of these
+  expect(stepsOf(mem)).toEqual(['completed', 'in_progress'])
+})

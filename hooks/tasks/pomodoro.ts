@@ -64,12 +64,12 @@ export const advance = (p: Pomo, now: number, m: Minutes): { pomo: Pomo; events:
 /** A new calendar day starts the count at 0. */
 export const rollDay = (p: Pomo, today: string): Pomo => (p.day === today ? p : { ...p, done: 0, day: today })
 
-/** `/pomodoro 25 5`: focus and rest minutes, 1..180 each. */
-export const parseMinutes = (args: string): Minutes | undefined => {
+/** `/pomodoro 25 5`: focus and rest minutes, 1..180 each; the rest left out is `restNow`. */
+export const parseMinutes = (args: string, restNow = DEFAULT_MINUTES.rest): Minutes | undefined => {
   const m = args.trim().match(/^(\d{1,3})(?:\s+(\d{1,3}))?$/)
   if (!m) return undefined
   const focus = Number(m[1])
-  const rest = m[2] === undefined ? DEFAULT_MINUTES.rest : Number(m[2])
+  const rest = m[2] === undefined ? restNow : Number(m[2])
   return focus >= 1 && focus <= 180 && rest >= 1 && rest <= 180 ? { focus, rest } : undefined
 }
 

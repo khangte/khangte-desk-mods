@@ -1,4 +1,5 @@
 import { field, iconless, showPane } from '../panes'
+import { inTurn } from '../store'
 import type { Settings } from '../../types'
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
@@ -30,9 +31,11 @@ export const TITLE = '🗓 오늘 할 일'
  * shares the store, and writing a stale copy would drop what another window added.
  */
 async function save($: EngineInterface, fn: (list: Task[]) => Task[]) {
-  const list = fn(cleanTasks(await $.store.get('tasks')))
-  await $.store.set('tasks', list) // kept by the host across conversations
-  await update($, tasks, () => list)
+  return inTurn(async () => {
+    const list = fn(cleanTasks(await $.store.get('tasks')))
+    await $.store.set('tasks', list) // kept by the host across conversations
+    await update($, tasks, () => list)
+  })
 }
 
 /** Writes the timer, and today's 🍅 count to the store so it outlasts the conversation. */
@@ -84,12 +87,22 @@ async function resetPomo($: EngineInterface) {
   if (was.status !== 'idle') announce($, '⏹ 집중 타이머를 멈췄어요')
 }
 
-/** Saves new focus and rest minutes: `/pomodoro` and the pane's fields both come here. */
-async function setMinutes($: EngineInterface, m: Minutes) {
-  await update($, minutes, () => m)
-  await $.store.set('pomo-minutes', `${m.focus} ${m.rest}`)
+/**
+ * Saves new focus and rest minutes: `/pomodoro` and the pane's fields both come here. `fn` gets the stored
+ * ones, not this window's copy (see save); undefined from it changes nothing.
+ */
+async function changeMinutes($: EngineInterface, fn: (cur: Minutes) => Minutes | undefined) {
+  const m = await inTurn(async () => {
+    const out = fn(parseMinutes(String((await $.store.get('pomo-minutes')) ?? '')) ?? (await read($, minutes)))
+    if (!out) return undefined
+    await $.store.set('pomo-minutes', `${out.focus} ${out.rest}`)
+    await update($, minutes, () => out)
+    return out
+  })
+  if (!m) return undefined
   // A stopped timer takes the new length at once; a running one keeps its phase and uses it from the next.
   await setPomo($, (p, _, mm) => (p.status === 'idle' ? { ...p, leftMs: (p.mode === 'focus' ? mm.focus : mm.rest) * 60_000 } : p))
+  return m
 }
 
 /** What is typed in a minutes field, kept here and not in the state: the pane redraws every second. */
@@ -100,8 +113,7 @@ async function applyMinute($: EngineInterface, k: 'focus' | 'rest', v: string) {
   delete drafts[k]
   const n = Number(v.trim())
   if (!Number.isInteger(n) || n < 1 || n > 180) return $.ui.toast('1~180 사이의 분을 적어 주세요')
-  const cur = await read($, minutes)
-  await setMinutes($, { ...cur, [k]: n })
+  await changeMinutes($, cur => ({ ...cur, [k]: n }))
   $.ui.toast(`${k === 'focus' ? '집중' : '휴식'} 시간을 ${n}분으로 바꿨어요`)
 }
 
@@ -134,9 +146,8 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'pomodoro' }, async ($, e) => {
-    const m = e.args.trim() === '' ? await read($, minutes) : parseMinutes(e.args)
+    const m = await changeMinutes($, cur => (e.args.trim() === '' ? cur : parseMinutes(e.args, cur.rest)))
     if (!m) return { text: '사용법: /pomodoro 25 5 (집중 분, 휴식 분, 1~180)' }
-    await setMinutes($, m)
     return { text: `포모도로: 집중 ${m.focus}분 · 휴식 ${m.rest}분` }
   })
 

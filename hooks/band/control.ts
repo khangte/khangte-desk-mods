@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS } from './layout'
 // LIGHT keeps the same roles with dark text for a white app or terminal.
 // deep = titles and strong text, mid = secondary text, blue = accents and fills, pale = tracks and borders.
 const DARK = {
-  deep: '#dbeafe', blue: '#60a5fa', mid: '#93c5fd', sky: '#bfdbfe', pale: '#1e3a8a', ice: '#0b1226', white: '#ffffff',
+  deep: '#dbeafe', blue: '#60a5fa', mid: '#93c5fd', pale: '#1e3a8a',
   // the band above the prompt
   navy: '#0f1b3d', name: '#e6ebf5', gray: '#b8c0cc', orange: '#fb923c', dots: '#7a8499', dotsBg: '#26314d',
   teal: '#2dd4bf', green: '#4ade80', cyan: '#7dd3fc', boxEmpty: '#334155', rest: '#aab3c5', trail: '#60a5fa',
@@ -24,7 +24,7 @@ const DARK = {
 type Palette = typeof DARK
 
 const LIGHT: Palette = {
-  deep: '#1e3a8a', blue: '#2563eb', mid: '#3b5b99', sky: '#1e40af', pale: '#bfdbfe', ice: '#eff6ff', white: '#ffffff',
+  deep: '#1e3a8a', blue: '#2563eb', mid: '#3b5b99', pale: '#bfdbfe',
   navy: '#e8eefb', name: '#0f1b3d', gray: '#4b5563', orange: '#c2410c', dots: '#94a3b8', dotsBg: '#d5deef',
   teal: '#0d9488', green: '#16a34a', cyan: '#0284c7', boxEmpty: '#cbd5e1', rest: '#94a3b8', trail: '#2563eb',
   red: '#dc2626', yellow: '#ca8a04',
@@ -63,13 +63,31 @@ const asStatus = (s: unknown): PlanItem['status'] => (STATUSES.includes(s as nev
 
 /**
  * Follows Claude's own checklist from the calls that keep it: the desktop's task list
- * (`items`, `advance`, `done`/`start`, and `wrap_up` checking everything off) and the CLI's `TodoWrite`.
+ * (`items`, `advance`, `done`/`start`, and `wrap_up` checking everything off) and the CLI's `TaskCreate`/`TaskUpdate`
+ * (`result` carries a new task's id) or older `TodoWrite`.
  * Returns undefined for any other call, so the plan stays as it was.
  */
-export const planAfter = (plan: Plan | null, tool: string, args: Record<string, unknown>): Plan | null | undefined => {
+export const planAfter = (plan: Plan | null, tool: string, args: Record<string, unknown>, result?: unknown): Plan | null | undefined => {
   const name = tool.split('__').at(-1)
   if (name === 'TodoWrite' && Array.isArray(args.todos)) {
     return { items: args.todos.map(t => ({ content: String((t as { content?: unknown }).content ?? ''), status: asStatus((t as { status?: unknown }).status) })) }
+  }
+  if (name === 'TaskCreate') {
+    const id = (result as { task?: { id?: unknown } } | undefined)?.task?.id
+    return typeof id === 'string' ? { items: [...(plan?.items ?? []), { id, content: String(args.subject ?? ''), status: 'pending' }] } : undefined
+  }
+  if (name === 'TaskUpdate') {
+    if (!plan?.items.some(i => i.id !== undefined && i.id === args.taskId)) return undefined
+    if (args.status === 'deleted') return { items: plan.items.filter(i => i.id !== args.taskId) }
+    return {
+      items: plan.items.map(i =>
+        i.id !== args.taskId ? i : {
+          ...i,
+          content: typeof args.subject === 'string' ? args.subject : i.content,
+          status: args.status === undefined ? i.status : asStatus(args.status),
+        },
+      ),
+    }
   }
   if (name === 'wrap_up') return plan && { items: plan.items.map(i => ({ ...i, status: 'completed' })) }
   if (name !== 'update_plan') return undefined
@@ -91,6 +109,12 @@ export const planAfter = (plan: Plan | null, tool: string, args: Record<string, 
   }
   return { items }
 }
+
+/** The answer is in: a last step left under way is done (the desktop's list checks it off too). With steps still waiting, nothing changes. */
+export const planSettled = (plan: Plan | null): Plan | null =>
+  plan?.items.some(i => i.status === 'in_progress') && !plan.items.some(i => i.status === 'pending')
+    ? { items: plan.items.map(i => ({ ...i, status: 'completed' })) }
+    : plan
 
 /** `3/5`, the share done, and the step under way (or the last one once all are done). */
 export const planView = (plan: Plan | null) => {

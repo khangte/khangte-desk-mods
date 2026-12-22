@@ -19,7 +19,7 @@ export type Settings = { version?: number; enabled: Record<string, boolean>; ord
 export type Scheme = 'dark' | 'light'
 
 /** Claude's own checklist for the work at hand, as its task-list calls left it. */
-export type PlanItem = { content: string; status: 'pending' | 'in_progress' | 'completed' }
+export type PlanItem = { id?: string; content: string; status: 'pending' | 'in_progress' | 'completed' } // id: the CLI's task id
 export type Plan = { items: PlanItem[] }
 
 export type Tag = '급함' | '업무' | '중요'
