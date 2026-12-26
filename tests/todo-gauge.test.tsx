@@ -108,3 +108,18 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect((await texts()).some(t => t.includes('오늘 할 일'))).toBe(false) // no tasks, no timer: no row
   })
 }
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`hundreds of tasks today: the band is still drawn, the gauge within the host's 4096px (${surface})`, async ($, on) => {
+    let total = 0
+    on('clock.now', () => ({ value: NOW }))
+    on('state.get', (_, e) => ({
+      value: { value: e.key === 'tasks' ? Array.from({ length: total }, (_, i) => ({ title: `${i}`, day: TODAY, done: i < 3 })) : undefined, version: 1 },
+    }))
+    for (total of [256, 257, 1000]) {
+      const ui = await $.ui.mount({ ...band(120), surface }) // throws when the host refuses the drawing
+      expect((await ui.findAll({ type: 'Text' })).map(t => t.text)).toContain(`3/${total}`)
+      await ui.unmount()
+    }
+  })
+}

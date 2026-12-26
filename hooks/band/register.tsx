@@ -244,6 +244,7 @@ const DOG = [
 ]
 const DOG_COLORS: Record<string, string> = { B: '#B07A42', D: '#6E4123', K: '#1B1B1B', L: '#E2C08E' }
 const BOX_H = 10 // px: a slim gauge, well under a text line
+const MAX_SVG_PX = 4096 // the host refuses a wider picture, and the whole band with it
 const DOG_W = 30
 
 /** Only the two leg rows move: the whole pair of rows slides one dot on the second frame. */
@@ -841,7 +842,7 @@ export const register: Register = on => {
     const tp = (await read($, pomo)) ?? freshPomo('') // a value never written reads as nothing in tests
     const pomoText = tp.status === 'idle' ? '' : `${tp.mode === 'rest' ? '☕' : '🍅'} ${pomoClock(remaining(tp, now))}${tp.status === 'paused' ? ' ⏸' : ''}`
     // same length as the 퇴근 row: its tag, 🏠 track 🚩 and time, less this row's tag and count
-    const gaugeCells = Math.max(t.total * 2, Math.round(leaveCells - LABEL - cellWidth(countText) - (pomoText ? cellWidth(pomoText) + 3 : 0)))
+    const gaugeCells = Math.min(MAX_SVG_PX / PX_PER_CELL, Math.max(t.total * 2, Math.round(leaveCells - LABEL - cellWidth(countText) - (pomoText ? cellWidth(pomoText) + 3 : 0))))
     const leaveBody =
       leave.kind === 'cheer' ? (
         <Text size="title" weight="bold" color={C.orange} wrap="truncate">{leave.text}</Text>
