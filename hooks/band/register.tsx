@@ -200,10 +200,15 @@ async function refresh($: EngineInterface) {
 }
 
 // Read-only local query, nothing leaves the machine. shortcut: Windows PowerShell/CIM only (WSL reaches it via interop), add a branch for macOS/native Linux if needed.
+// [wmisearcher], not Get-CimInstance: loading that module adds about 0.3s. Win32_Processor's LoadPercentage alone
+// takes over a second, so it is only the fallback for a PC whose performance counters are off.
 const PS =
-  '$o=Get-CimInstance Win32_OperatingSystem;$b=Get-CimInstance Win32_Battery|Select-Object -First 1;' +
-  '[pscustomobject]@{cpu=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;' +
-  'total=$o.TotalVisibleMemorySize;free=$o.FreePhysicalMemory;bat=$b.EstimatedChargeRemaining}|ConvertTo-Json -Compress'
+  "$q={([wmisearcher]$args[0]).Get()|Select-Object -First 1};" +
+  "$o=&$q 'SELECT TotalVisibleMemorySize,FreePhysicalMemory FROM Win32_OperatingSystem';" +
+  "$b=&$q 'SELECT EstimatedChargeRemaining FROM Win32_Battery';" +
+  "$c=(&$q 'SELECT PercentProcessorTime FROM Win32_PerfFormattedData_PerfOS_Processor WHERE Name=''_Total''').PercentProcessorTime;" +
+  'if($null -eq $c){$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average};' +
+  '[pscustomobject]@{cpu=$c;total=$o.TotalVisibleMemorySize;free=$o.FreePhysicalMemory;bat=$b.EstimatedChargeRemaining}|ConvertTo-Json -Compress'
 
 export const parseSys = (out: string): Sys => {
   try {
