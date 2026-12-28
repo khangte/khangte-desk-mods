@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { EFFORTS, planAfter, planView, ringSvg, ringText } from '../hooks/band/control'
+import { ALL_ON } from './all-on'
 
 const UP = 'mcp__ccd_turn__update_plan'
 const PLAN_ITEMS = [
@@ -52,9 +53,9 @@ test('effort buttons', () => {
 /** In-memory state and store. */
 const wire = (on: any, seed: Record<string, unknown> = {}) => {
   const mem = new Map<string, { value: unknown; version: number }>(
-    Object.entries(seed).map(([k, v]) => [k, { value: v, version: 1 }]),
+    Object.entries({ settings: ALL_ON, ...seed }).map(([k, v]) => [k, { value: v, version: 1 }]),
   )
-  const kept = new Map<string, unknown>()
+  const kept = new Map<string, unknown>([['mods-settings', ALL_ON]])
   on('clock.now', () => ({ value: Date.parse('2026-11-06T01:00:00Z') }))
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
   on('state.set', (_: unknown, e: { key: string; value: unknown }) => {

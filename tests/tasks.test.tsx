@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Task } from '../types'
 
 import { cleanTasks, dayOf, greeting, listFor, pairs, parseTodo, pruneDone, tabOf, todayProgress, toggleDone, doneWhen, whenOf } from '../hooks/tasks/tasks'
+import { ALL_ON } from './all-on'
 
 const NOW = new Date(2026, 10, 6, 9, 0, 0).getTime() // Fri 2026-11-06 09:00
 const TODAY = '2026-11-06'
@@ -71,8 +72,8 @@ test("an old task undone then done again today stays in today's gauge", () => {
 
 /** In-memory $.state and $.store, as the host keeps them. */
 const wire = (on: any, seed: Record<string, unknown> = {}) => {
-  const mem = new Map<string, { value: unknown; version: number }>()
-  const kept = new Map<string, unknown>(Object.entries(seed))
+  const mem = new Map<string, { value: unknown; version: number }>([['settings', { value: ALL_ON, version: 1 }]])
+  const kept = new Map<string, unknown>(Object.entries({ 'mods-settings': ALL_ON, ...seed }))
   on('clock.now', () => ({ value: NOW }))
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
   on('state.set', (_: unknown, e: { key: string; value: unknown }) => {

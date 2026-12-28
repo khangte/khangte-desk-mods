@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { ALL_ON } from './all-on'
 
 const BAND = {
   plugin: 'khangte-desk-mods', component: 'AbovePrompt', requestId: 'above',
@@ -7,7 +8,7 @@ const BAND = {
 
 test('the bottom-row buttons bring their pane to the front, even when it waits behind another tab', async ($, on) => {
   on('clock.now', () => ({ value: new Date(2026, 10, 6, 10).getTime() }))
-  on('state.get', () => ({ value: { value: undefined, version: 0 } }))
+  on('state.get', (_, e) => ({ value: { value: e.key === 'settings' ? ALL_ON : undefined, version: 0 } }))
   on('state.set', () => ({ value: { isSet: true, version: 1 } }))
   // three panes open; Claude 도구 is the one shown
   let open = [

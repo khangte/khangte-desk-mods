@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { iconless } from '../hooks/panes'
+import { ALL_ON } from './all-on'
 
 const PANE = {
   plugin: 'khangte-desk-mods', component: 'Pane', requestId: 'control-center',
@@ -13,8 +14,8 @@ const END = { answer: '다 했어요', durationMs: 1000, isAborted: false, turnI
 
 /** In-memory state and store, the kit's clock, and the engine's other answers. */
 const wire = (on: any, store: Record<string, unknown> = {}) => {
-  const mem = new Map<string, { value: unknown; version: number }>()
-  const kept = new Map<string, unknown>(Object.entries(store))
+  const mem = new Map<string, { value: unknown; version: number }>([['settings', { value: ALL_ON, version: 1 }]])
+  const kept = new Map<string, unknown>(Object.entries({ 'mods-settings': ALL_ON, ...store }))
   const filled: string[] = []
   let canFill = true
   let sent = 0

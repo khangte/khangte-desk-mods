@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { cellWidth, chips, dogSvg, fit, left, parseSys } from '../hooks/band/register'
+import { ALL_ON } from './all-on'
 
 const NOW = Date.parse('2026-11-05T10:00:00Z')
 const USAGE = {
@@ -28,7 +29,7 @@ test('helpers', () => {
 
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`one row at every width on ${surface}`, async ($, on) => {
-    on('state.get', (_, e) => ({ value: { value: e.key === 'usage' ? USAGE : null, version: 1 } }))
+    on('state.get', (_, e) => ({ value: { value: e.key === 'settings' ? ALL_ON : e.key === 'usage' ? USAGE : null, version: 1 } }))
     on('clock.now', () => ({ value: NOW }))
 
     let lastBar = Infinity
@@ -117,9 +118,9 @@ test('battery bar warns when low, not when full', async ($, on) => {
 })
 
 test('polls every 10 seconds without a model call; backs off while PowerShell fails, and comes back', async ($, on) => {
-  mock.store(on)
+  mock.store(on, { 'mods-settings': ALL_ON })
   on('command.register', () => ({ value: { command: 'workhours' } }))
-  on('state.get', () => ({ value: { value: undefined, version: 0 } }))
+  on('state.get', (_, e) => ({ value: { value: e.key === 'settings' ? ALL_ON : undefined, version: 0 } }))
   on('state.set', () => ({ value: { isSet: true, version: 1 } }))
   const time = mock.clock(on, { now: NOW })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -184,7 +185,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     let now = new Date(2026, 10, 5, 9, 0, 0).getTime() // Thursday, local time
     on('clock.now', () => ({ value: now }))
     on('state.get', (_, e) => ({
-      value: { value: e.key === 'hours' ? { start: '09:00', end: '18:00' } : e.key === 'frame' ? 1 : null, version: 1 },
+      value: { value: e.key === 'settings' ? ALL_ON : e.key === 'hours' ? { start: '09:00', end: '18:00' } : e.key === 'frame' ? 1 : null, version: 1 },
     }))
     const look = async (h: number, m: number) => {
       now = new Date(2026, 10, 5, h, m, 0).getTime()
@@ -237,7 +238,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     let quick: string[] = QUICK
     const tasks = [{ title: '할 일 카드', day: '2026-11-05', done: false }]
     on('state.get', (_, e) => ({
-      value: { value: e.key === 'quick' ? quick : e.key === 'tasks' ? tasks : undefined, version: 1 },
+      value: { value: e.key === 'settings' ? ALL_ON : e.key === 'quick' ? quick : e.key === 'tasks' ? tasks : undefined, version: 1 },
     }))
     const filled: string[] = []
     let submitted = 0

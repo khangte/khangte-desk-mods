@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { boxGaugeSvg, cellWidth, LABEL, todayTodo } from '../hooks/band/register'
+import { ALL_ON } from './all-on'
 
 const NOW = new Date(2026, 10, 6, 14, 0, 0).getTime() // Fri 2026-11-06 14:00, local: mid-workday
 const TODAY = '2026-11-06'
@@ -41,7 +42,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     on('clock.now', () => ({ value: NOW }))
     on('state.get', (_, e) => ({
       value: {
-        value: e.key === 'tasks' ? tasks : e.key === 'hours' ? { start: '09:00', end: '18:00' } : undefined,
+        value: e.key === 'settings' ? ALL_ON : e.key === 'tasks' ? tasks : e.key === 'hours' ? { start: '09:00', end: '18:00' } : undefined,
         version: 1,
       },
     }))
@@ -92,7 +93,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     let tasks: unknown = TASKS
     let pomo: unknown = { mode: 'focus', status: 'running', endsAt: NOW + 12 * 60_000 + 34_000, leftMs: 0, done: 0, day: TODAY }
     on('clock.now', () => ({ value: NOW }))
-    on('state.get', (_, e) => ({ value: { value: e.key === 'tasks' ? tasks : e.key === 'pomo' ? pomo : undefined, version: 1 } }))
+    on('state.get', (_, e) => ({ value: { value: e.key === 'settings' ? ALL_ON : e.key === 'tasks' ? tasks : e.key === 'pomo' ? pomo : undefined, version: 1 } }))
     const texts = async () => {
       const ui = await $.ui.mount({ ...band(120), surface })
       const all = (await ui.findAll({ type: 'Text' })).map(t => t.text)
@@ -114,7 +115,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     let total = 0
     on('clock.now', () => ({ value: NOW }))
     on('state.get', (_, e) => ({
-      value: { value: e.key === 'tasks' ? Array.from({ length: total }, (_, i) => ({ title: `${i}`, day: TODAY, done: i < 3 })) : undefined, version: 1 },
+      value: { value: e.key === 'settings' ? ALL_ON : e.key === 'tasks' ? Array.from({ length: total }, (_, i) => ({ title: `${i}`, day: TODAY, done: i < 3 })) : undefined, version: 1 },
     }))
     for (total of [256, 257, 1000]) {
       const ui = await $.ui.mount({ ...band(120), surface }) // throws when the host refuses the drawing

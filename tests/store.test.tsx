@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { usageAt } from '../hooks/band/register'
 import { maskText } from '../hooks/band/shield'
+import { ALL_ON } from './all-on'
 
 const NOW = new Date(2026, 10, 6, 10).getTime()
 const pane = (requestId: string) => ({
@@ -10,8 +11,8 @@ const pane = (requestId: string) => ({
 
 /** `mem` is this window's state, `store` what every window shares. */
 const wire = (on: any, state: Record<string, unknown>, saved: Record<string, unknown>) => {
-  const mem = new Map<string, { value: unknown; version: number }>(Object.entries(state).map(([k, value]) => [k, { value, version: 1 }]))
-  const store = new Map<string, unknown>(Object.entries(saved))
+  const mem = new Map<string, { value: unknown; version: number }>(Object.entries({ settings: ALL_ON, ...state }).map(([k, value]) => [k, { value, version: 1 }]))
+  const store = new Map<string, unknown>(Object.entries({ 'mods-settings': ALL_ON, ...saved }))
   on('clock.now', () => ({ value: NOW }))
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
   on('state.set', (_: unknown, e: { key: string; value: unknown }) => {

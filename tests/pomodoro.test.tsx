@@ -6,6 +6,7 @@ import type { Pomo } from '../types'
 import {
   DEFAULT_MINUTES, advance, clock, freshPomo, parseMinutes, pause, progress, remaining, reset, rollDay, skip, start, tomatoSvg,
 } from '../hooks/tasks/pomodoro'
+import { ALL_ON } from './all-on'
 
 const DAY = '2026-11-06'
 const T0 = new Date(2026, 10, 6, 9, 0, 0).getTime()
@@ -58,8 +59,8 @@ test('tomato: reddens from the bottom, eyes close while resting', () => {
 
 /** In-memory state and store; the clock is the kit's. */
 const wire = (on: any) => {
-  const mem = new Map<string, { value: unknown; version: number }>()
-  const kept = new Map<string, unknown>()
+  const mem = new Map<string, { value: unknown; version: number }>([['settings', { value: ALL_ON, version: 1 }]])
+  const kept = new Map<string, unknown>([['mods-settings', ALL_ON]])
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
   on('state.set', (_: unknown, e: { key: string; value: unknown }) => {
     const version = (mem.get(e.key)?.version ?? 0) + 1

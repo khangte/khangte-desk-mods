@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { iconless } from '../hooks/panes'
 
 import { cleanQuick } from '../hooks/band/register'
+import { ALL_ON } from './all-on'
 
 const PANE = {
   plugin: 'khangte-desk-mods', component: 'Pane', requestId: 'control-center',
@@ -15,8 +16,8 @@ const BAND = {
 
 /** In-memory state and store; `others` stands for another mod's state (today-tasks). */
 const wire = (on: any, others: Record<string, unknown> = {}) => {
-  const mem = new Map<string, { value: unknown; version: number }>()
-  const kept = new Map<string, unknown>()
+  const mem = new Map<string, { value: unknown; version: number }>([['settings', { value: ALL_ON, version: 1 }]])
+  const kept = new Map<string, unknown>([['mods-settings', ALL_ON]])
   on('clock.now', () => ({ value: new Date(2026, 10, 6, 10).getTime() }))
   on('state.get', (_: unknown, e: { plugin: string; key: string }) =>
     // one plugin now: what a test seeds stands until the mod writes its own

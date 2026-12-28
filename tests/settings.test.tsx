@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { iconless } from '../hooks/panes'
 
 import { BANDS, DEFAULT_SETTINGS, normalize, shift, toggle, visible } from '../hooks/band/layout'
+import { ALL_ON } from './all-on'
 
 const PANE = {
   plugin: 'khangte-desk-mods', component: 'Pane', requestId: 'mods-settings',
@@ -14,14 +15,14 @@ const BAND = {
 const NOW = new Date(2026, 10, 5, 12, 0, 0).getTime()
 const DEFAULT_ORDER = ['leave', 'todo', 'usage', 'sys', 'plan', 'chips']
 
-test('layout: defaults all on in one column, saved order kept, bad or old values fall back, new ids join at the end', () => {
-  expect(Object.values(DEFAULT_SETTINGS.enabled).every(Boolean)).toBe(true)
+test('layout: usage and computer on by default, one column, saved order kept, bad or old values fall back, new ids join at the end', () => {
+  expect(Object.keys(DEFAULT_SETTINGS.enabled).filter(id => DEFAULT_SETTINGS.enabled[id])).toEqual(['usage', 'sys'])
   expect(DEFAULT_SETTINGS.order).toEqual(DEFAULT_ORDER)
   expect(Object.keys(DEFAULT_SETTINGS.enabled)).toEqual([...DEFAULT_ORDER, 'spinner', 'shield', 'tasks', 'control'])
 
   const saved = normalize({ version: 4, enabled: { sys: false, leave: 'no', dog: false }, order: ['chips', 'chips', 'nope', 7, 'dog', 'sys'] })
   expect(saved.enabled.sys).toBe(false)
-  expect(saved.enabled.leave).toBe(true)
+  expect(saved.enabled.leave).toBe(false) // not a boolean: the default
   expect('dog' in saved.enabled).toBe(false) // the retired dog band is forgotten
   // duplicates and unknown ids dropped; a band the file never had (a new mod) joins beside its registry neighbour
   expect(saved.order).toEqual(['leave', 'todo', 'usage', 'chips', 'sys', 'plan'])
@@ -46,12 +47,12 @@ test('layout: shift moves one place, stays put at the ends; visible skips switch
   expect(shift(DEFAULT_SETTINGS, 'leave', -1)).toBe(DEFAULT_SETTINGS) // already on top
   expect(shift(DEFAULT_SETTINGS, 'chips', 1)).toBe(DEFAULT_SETTINGS) // already at the bottom
   expect(shift(DEFAULT_SETTINGS, 'usage', 1).order).toEqual(['leave', 'todo', 'sys', 'usage', 'plan', 'chips'])
-  expect(visible(toggle(DEFAULT_SETTINGS, 'sys'))).toEqual(['leave', 'todo', 'usage', 'plan', 'chips'])
+  expect(visible(toggle(ALL_ON, 'sys'))).toEqual(['leave', 'todo', 'usage', 'plan', 'chips'])
 })
 
 /** An in-memory $.state and $.store for a test. */
-const wire = (on: any, seed: Record<string, unknown> = {}) => {
-  const mem = new Map<string, { value: unknown; version: number }>()
+const wire = (on: any, seed: Record<string, unknown> = {}, shown?: unknown) => {
+  const mem = new Map<string, { value: unknown; version: number }>(shown ? [['settings', { value: shown, version: 1 }]] : [])
   const kept = new Map<string, unknown>(Object.entries(seed))
   on('clock.now', () => ({ value: NOW }))
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
@@ -68,7 +69,7 @@ const wire = (on: any, seed: Record<string, unknown> = {}) => {
 for (const surface of ['desktop', 'terminal'] as const) {
   const ic = (t: string) => (surface === 'terminal' ? iconless(t) : t) // the terminal drops label icons
   test(`panel: switches and ▲▼ apply at once and are saved; no reset button (${surface})`, async ($, on) => {
-    const { kept } = wire(on)
+    const { kept } = wire(on, { 'mods-settings': ALL_ON }, ALL_ON)
     const saved = () => kept.get('mods-settings') as { enabled: Record<string, boolean>; order: string[] }
     // the host redraws on every state write; a fresh mount stands for that redraw here
     const panel = () => $.ui.mount({ ...PANE, surface })
@@ -115,7 +116,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
   })
 
   test(`bar: one column in the saved order, a switched-off band gone, ⚙ beside the last (${surface})`, async ($, on) => {
-    wire(on, { 'mods-settings': { version: 4, enabled: { sys: false }, order: ['chips', 'leave', 'usage', 'sys'] } })
+    wire(on, { 'mods-settings': { version: 4, enabled: { ...ALL_ON.enabled, sys: false }, order: ['chips', 'leave', 'usage', 'sys'] } })
     on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
     on('command.register', () => ({ value: { command: 'x' } }))
     on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1 }, rateLimits: [] } }))
@@ -142,9 +143,9 @@ for (const surface of ['desktop', 'terminal'] as const) {
 }
 
 test('two windows: a switch here keeps the colour another window chose since this one started', async ($, on) => {
-  const { kept } = wire(on)
+  const { kept } = wire(on, { 'mods-settings': ALL_ON }, ALL_ON)
   await $.ui.mount({ ...PANE, surface: 'desktop' }).then(ui => ui.unmount()) // this window has drawn its settings
-  kept.set('mods-settings', { ...DEFAULT_SETTINGS, scheme: 'light' }) // another window picked 밝게
+  kept.set('mods-settings', { ...ALL_ON, scheme: 'light' }) // another window picked 밝게
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'sw-spinner' })
   await ui.unmount()

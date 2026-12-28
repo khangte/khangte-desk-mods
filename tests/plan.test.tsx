@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { ALL_ON } from './all-on'
 
 const UP = 'mcp__ccd_turn__update_plan'
 const BAND = {
@@ -11,7 +12,7 @@ const ITEMS = ['자료 모으기', '표 만들기', '그래프 그리기', '요�
 }))
 
 const wire = (on: any) => {
-  const mem = new Map<string, { value: unknown; version: number }>()
+  const mem = new Map<string, { value: unknown; version: number }>([['settings', { value: ALL_ON, version: 1 }]])
   on('clock.now', () => ({ value: new Date(2026, 10, 6, 10).getTime() }))
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
   on('state.set', (_: unknown, e: { key: string; value: unknown; ifVersion?: number }) => {
@@ -27,7 +28,7 @@ const wire = (on: any) => {
   on('turn.complete', () => ({ text: '' }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1 }, rateLimits: [] } }))
-  on('store.get', () => ({ value: undefined }))
+  on('store.get', (_: unknown, e: { key: string }) => ({ value: e.key === 'mods-settings' ? ALL_ON : undefined }))
   return mem
 }
 const END = { turnId: 't1', reason: 'answer', answer: '', durationMs: 1, isAborted: false } as const

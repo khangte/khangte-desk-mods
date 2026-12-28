@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { maskText } from '../hooks/band/shield'
+import { ALL_ON } from './all-on'
 
 const REPLY = [
   '담당자는 kim@example.com 이고 연락처는 010-1234-5678 입니다.',
@@ -40,7 +41,7 @@ test('phone numbers without hyphens, with spaces, or with +82 are masked too', (
 
 /** In-memory state, so a press and the redraw after it can be followed. */
 const wire = (on: any) => {
-  const mem = new Map<string, { value: unknown; version: number }>()
+  const mem = new Map<string, { value: unknown; version: number }>([['settings', { value: ALL_ON, version: 1 }]])
   on('clock.now', () => ({ value: new Date(2026, 10, 5, 12).getTime() }))
   on('state.get', (_: unknown, e: { key: string }) => ({ value: mem.get(e.key) ?? { value: undefined, version: 0 } }))
   on('state.set', (_: unknown, e: { key: string; value: unknown }) => {

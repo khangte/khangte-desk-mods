@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { PHRASES, line, phraseAt, pomoSuffix } from '../hooks/spinner/register'
+import { ALL_ON } from './all-on'
 
 const SPINNER = {
   plugin: 'khangte-desk-mods', component: 'Spinner', requestId: 's1',
@@ -28,7 +29,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const toasts: string[] = []
     const clock = mock.clock(on, { now: 1_000_000 })
     // only the spinner's own value is kept; the band's turn.complete reads and writes other keys
-    on('state.get', (_, e) => ({ value: e.key === 'turn' ? { value: state, version: 1 } : { value: undefined, version: 0 } }))
+    on('state.get', (_, e) => ({ value: e.key === 'turn' ? { value: state, version: 1 } : e.key === 'settings' ? { value: ALL_ON, version: 1 } : { value: undefined, version: 0 } }))
     on('state.set', (_, e) => (e.key === 'turn' && (state = e.value as typeof state), { value: { isSet: true, version: 1 } }))
     on('turn.start', (_, e) => ({ turnId: e.turnId }))
     on('tool.call', () => ({ result: {} }))

@@ -31,9 +31,12 @@ export const LAYOUT_VERSION = 4
 
 const IDS: readonly string[] = BANDS.map(b => b.id)
 
+/** On for someone who has saved no choice; the rest is switched on in ⚙ 모즈 설정. */
+const ON_BY_DEFAULT: readonly string[] = ['usage', 'sys']
+
 export const DEFAULT_SETTINGS: Settings = {
   version: LAYOUT_VERSION,
-  enabled: Object.fromEntries([...BANDS, ...FEATURES].map(i => [i.id, true])),
+  enabled: Object.fromEntries([...BANDS, ...FEATURES].map(i => [i.id, ON_BY_DEFAULT.includes(i.id)])),
   order: [...IDS],
   scheme: 'dark',
 }
