@@ -795,8 +795,8 @@ export const register: Register = on => {
     const isMasked = (await read($, isShielded)) !== false
     const work = planView(await read($, plan))
     const nextChips = chips(await quickNow($)) // hidden until requests are set in ⚙ 모즈 설정
-    // Desktop buttons stand taller than a line of text: rows that hold them get two lines, so nothing overlaps.
-    const buttonRow = isTerminal ? {} : { minHeight: 2, rowGap: 1 }
+    // Desktop buttons stand taller than a line of text: a gap keeps wrapped rows of them apart. The row is only as tall as they are.
+    const buttonRow = isTerminal ? {} : { rowGap: 1 }
     const isUrgent = leave.kind === 'soon' || leave.kind === 'tidy'
     const trackPx = Math.max(60, Math.min(240, (cols - 44) * PX_PER_CELL))
     const trackChars = Math.max(8, Math.min(cols - 44, 30))
@@ -964,7 +964,7 @@ export const register: Register = on => {
             </Box>
           ),
         )}
-        {/* unpainted: 요청's buttons stand taller than their one line, and their foot shows through this row's empty top (the band's navy is behind) */}
+        {/* unpainted: 요청's buttons stand taller than their one line, and their foot shows through this row (the band's navy is behind) */}
         <Box key="gear-row" {...buttonRow} flexDirection="row" alignItems="center" justifyContent="flex-end">
           {gear}
         </Box>

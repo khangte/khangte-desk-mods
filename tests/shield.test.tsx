@@ -104,7 +104,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
 }
 
 for (const surface of ['desktop', 'terminal'] as const) {
-  test(`band rows take one line; only the bottom button row takes two on desktop (${surface})`, async ($, on) => {
+  test(`band rows take one line; the bottom button row is as tall as its buttons (${surface})`, async ($, on) => {
     wire(on).set('sys', { value: { cpu: 10 }, version: 1 }) // the 컴퓨터 상태 row shows once something was read
     const ui = await $.ui.mount({ ...BAND, surface })
     const slots = (await ui.findAll({ type: 'Box' })).filter(b => b.key?.startsWith('slot-'))
@@ -115,7 +115,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     // a 22px strut in every band row on desktop: a little air, the same for each row
     expect(svgs.filter(s => s.props.alt === ' ').map(s => s.props.height)).toEqual(surface === 'desktop' ? slots.map(() => 22) : [])
     const gear = (await ui.findAll({ type: 'Box' })).find(b => b.key === 'gear-row')!
-    expect(gear.props.minHeight).toBe(surface === 'desktop' ? 2 : undefined) // the button row matches
+    expect(gear.props.minHeight).toBeUndefined() // no spare line above the buttons
     await ui.unmount()
   })
 }
